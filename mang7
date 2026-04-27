@@ -1,0 +1,378 @@
+
+
+local Players                = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local player                 = Players.LocalPlayer
+
+-- ── Proximity Prompt Logic ──────────────────
+local function TriggerPrompt(prompt)
+    if not prompt then return end
+    if prompt.KeyboardKeyCode == Enum.KeyCode.F then return end
+    pcall(function()
+        prompt.HoldDuration = 0
+        prompt:InputHoldBegin()
+        task.wait(0.05)
+        prompt:InputHoldEnd()
+    end)
+end
+
+local autoGrabActive = false
+
+local rightBaseBox        = nil
+local leftBaseBox         = nil
+local autoTPRightBox      = nil
+local nextTPAfterRightBox = nil
+local autoTPLeftBox       = nil
+local nextTPAfterLeftBox  = nil
+
+local speedAfterGrabEnabled = false
+
+local function startAutoGrab(afterGrabCallback)
+    autoGrabActive = true
+    task.spawn(function()
+        local grabbed = false
+        while autoGrabActive do
+            task.wait(0.1)
+            local char = player.Character
+            if char then
+                local root = char:FindFirstChild("HumanoidRootPart")
+                if root then
+                    for _, obj in pairs(workspace:GetDescendants()) do
+                        if not autoGrabActive then break end
+                        if obj:IsA("ProximityPrompt") then
+                            if obj.KeyboardKeyCode == Enum.KeyCode.F then continue end
+                            local part = obj.Parent
+                            while part and not part:IsA("BasePart") do
+                                part = part.Parent
+                            end
+                            if part and part:IsA("BasePart") then
+                                local dist = (part.Position - root.Position).Magnitude
+                                if dist <= obj.MaxActivationDistance then
+                                    TriggerPrompt(obj)
+                                    if not grabbed then
+                                        grabbed = true
+                                        autoGrabActive = false
+                                        if speedAfterGrabEnabled then
+                                            local c = player.Character
+                                            if c then
+                                                local hum = c:FindFirstChildOfClass("Humanoid")
+                                                if hum then
+                                                    hum.WalkSpeed = 28
+                                                end
+                                            end
+                                        end
+                                        if afterGrabCallback then
+                                            task.wait(0.3)
+                                            afterGrabCallback()
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end)
+end
+
+local function stopAutoGrab()
+    autoGrabActive = false
+end
+
+-- ── GUI Setup ───────────────────────────────
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "SemiTPGui"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = player.PlayerGui
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 200, 0, 290)
+mainFrame.Position = UDim2.new(0.5, -100, 0.5, -145)
+mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
+
+local frameCorner = Instance.new("UICorner")
+frameCorner.CornerRadius = UDim.new(0, 10)
+frameCorner.Parent = mainFrame
+
+local frameStroke = Instance.new("UIStroke")
+frameStroke.Color = Color3.fromRGB(80, 80, 80)
+frameStroke.Thickness = 1.5
+frameStroke.Parent = mainFrame
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Name = "Title"
+titleLabel.Size = UDim2.new(1, 0, 0, 40)
+titleLabel.Position = UDim2.new(0, 0, 0, 0)
+titleLabel.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+titleLabel.BorderSizePixel = 0
+titleLabel.Text = "Semi TP"
+titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLabel.TextSize = 18
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.Parent = mainFrame
+
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 10)
+titleCorner.Parent = titleLabel
+
+local function createButton(name, text, posY, bgColor)
+    local btn = Instance.new("TextButton")
+    btn.Name = name
+    btn.Size = UDim2.new(1, -20, 0, 38)
+    btn.Position = UDim2.new(0, 10, 0, posY)
+    btn.BackgroundColor3 = bgColor or Color3.fromRGB(50, 50, 50)
+    btn.BorderSizePixel = 0
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.TextSize = 14
+    btn.Font = Enum.Font.GothamSemibold
+    btn.AutoButtonColor = true
+    btn.Parent = mainFrame
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 7)
+    corner.Parent = btn
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(100, 100, 100)
+    stroke.Thickness = 1
+    stroke.Parent = btn
+
+    return btn
+end
+
+local rightBaseBtn = createButton("RightBaseBtn", "Right Base",  50,  Color3.fromRGB(60, 100, 180))
+local leftBaseBtn  = createButton("LeftBaseBtn",  "Left Base",   98,  Color3.fromRGB(60, 100, 180))
+local tpLeftBtn    = createButton("TPLeftBtn",    "TP to Left",  146, Color3.fromRGB(40, 140, 80))
+local tpRightBtn   = createButton("TPRightBtn",   "TP to Right", 194, Color3.fromRGB(140, 60, 60))
+
+-- ── Speed Toggle ────────────────────────────
+local toggleRow = Instance.new("Frame")
+toggleRow.Name = "SpeedToggleRow"
+toggleRow.Size = UDim2.new(1, -20, 0, 32)
+toggleRow.Position = UDim2.new(0, 10, 0, 244)
+toggleRow.BackgroundColor3 = Color3.fromRGB(22, 22, 22)
+toggleRow.BorderSizePixel = 0
+toggleRow.Parent = mainFrame
+
+local toggleRowCorner = Instance.new("UICorner")
+toggleRowCorner.CornerRadius = UDim.new(0, 7)
+toggleRowCorner.Parent = toggleRow
+
+local toggleRowStroke = Instance.new("UIStroke")
+toggleRowStroke.Color = Color3.fromRGB(80, 80, 80)
+toggleRowStroke.Thickness = 1
+toggleRowStroke.Parent = toggleRow
+
+local toggleLabel = Instance.new("TextLabel")
+toggleLabel.Size = UDim2.new(1, -44, 1, 0)
+toggleLabel.Position = UDim2.new(0, 10, 0, 0)
+toggleLabel.BackgroundTransparency = 1
+toggleLabel.Text = "Speed after Grab"
+toggleLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+toggleLabel.TextSize = 12
+toggleLabel.Font = Enum.Font.GothamSemibold
+toggleLabel.TextXAlignment = Enum.TextXAlignment.Left
+toggleLabel.Parent = toggleRow
+
+local checkbox = Instance.new("TextButton")
+checkbox.Name = "Checkbox"
+checkbox.Size = UDim2.new(0, 20, 0, 20)
+checkbox.Position = UDim2.new(1, -28, 0.5, -10)
+checkbox.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+checkbox.BorderSizePixel = 0
+checkbox.Text = ""
+checkbox.AutoButtonColor = false
+checkbox.Parent = toggleRow
+
+local checkboxCorner = Instance.new("UICorner")
+checkboxCorner.CornerRadius = UDim.new(0, 5)
+checkboxCorner.Parent = checkbox
+
+local checkboxStroke = Instance.new("UIStroke")
+checkboxStroke.Color = Color3.fromRGB(100, 100, 100)
+checkboxStroke.Thickness = 1.5
+checkboxStroke.Parent = checkbox
+
+local checkmark = Instance.new("TextLabel")
+checkmark.Size = UDim2.new(1, 0, 1, 0)
+checkmark.BackgroundTransparency = 1
+checkmark.Text = "✓"
+checkmark.TextColor3 = Color3.fromRGB(60, 220, 100)
+checkmark.TextSize = 14
+checkmark.Font = Enum.Font.GothamBold
+checkmark.Visible = false
+checkmark.Parent = checkbox
+
+checkbox.MouseButton1Click:Connect(function()
+    speedAfterGrabEnabled = not speedAfterGrabEnabled
+    checkmark.Visible = speedAfterGrabEnabled
+    checkbox.BackgroundColor3 = speedAfterGrabEnabled
+        and Color3.fromRGB(30, 60, 35)
+        or  Color3.fromRGB(45, 45, 45)
+    checkboxStroke.Color = speedAfterGrabEnabled
+        and Color3.fromRGB(60, 220, 100)
+        or  Color3.fromRGB(100, 100, 100)
+end)
+
+-- ── Base Box Creator ────────────────────────
+local function createBaseBox(labelText, x, y, z, color)
+    local existing = workspace:FindFirstChild(labelText .. "Box")
+    if existing then existing:Destroy() end
+
+    local box = Instance.new("Part")
+    box.Name = labelText .. "Box"
+    box.Size = Vector3.new(4, 4, 4)
+    box.Position = Vector3.new(x, y, z)
+    box.Anchored = true
+    box.CanCollide = false
+    box.BrickColor = color or BrickColor.new("Bright blue")
+    box.Material = Enum.Material.Neon
+    box.Transparency = 0.4
+    box.Parent = workspace
+
+    local billboard = Instance.new("BillboardGui")
+    billboard.Size = UDim2.new(0, 160, 0, 40)
+    billboard.StudsOffset = Vector3.new(0, 3, 0)
+    billboard.AlwaysOnTop = true
+    billboard.Parent = box
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.BackgroundTransparency = 1
+    label.Text = labelText
+    label.TextColor3 = Color3.fromRGB(255, 255, 255)
+    label.TextScaled = true
+    label.Font = Enum.Font.GothamBold
+    label.Parent = billboard
+
+    return box
+end
+
+-- ── Equip Flying Carpet ─────────────────────
+local function equipFlyingCarpet()
+    local char = player.Character
+    if not char then return end
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return end
+
+    local tool = player.Backpack:FindFirstChild("Flying Carpet")
+    if tool then
+        tool.Parent = char
+    elseif char:FindFirstChild("Flying Carpet") then
+        -- Already equipped
+    else
+        warn("Flying Carpet tool not found in backpack!")
+    end
+end
+
+-- ── Teleport helper ─────────────────────────
+local function tpTo(x, y, z)
+    local char = player.Character
+    if not char then return end
+    local rootPart = char:FindFirstChild("HumanoidRootPart")
+    if not rootPart then return end
+    rootPart.CFrame = CFrame.new(x, y, z)
+end
+
+-- ── Post-grab sequence for Right ────────────
+local function doRightPostGrabSequence()
+    local autoPos = autoTPRightBox
+        and (autoTPRightBox.Position + Vector3.new(0, 4, 0))
+        or Vector3.new(-348.4, -3.0, 90.7)
+    tpTo(autoPos.X, autoPos.Y, autoPos.Z)
+
+    task.wait(0.5)
+
+    local nextPos = nextTPAfterRightBox
+        and (nextTPAfterRightBox.Position + Vector3.new(0, 4, 0))
+        or Vector3.new(-348.3, -3.0, 76.5)
+    tpTo(nextPos.X, nextPos.Y, nextPos.Z)
+end
+
+-- ── Post-grab sequence for Left ─────────────
+local function doLeftPostGrabSequence()
+    local autoPos = autoTPLeftBox
+        and (autoTPLeftBox.Position + Vector3.new(0, 4, 0))
+        or Vector3.new(-349.7, -3.0, 29.3)
+    tpTo(autoPos.X, autoPos.Y, autoPos.Z)
+
+    task.wait(0.3)
+
+    local nextPos = nextTPAfterLeftBox
+        and (nextTPAfterLeftBox.Position + Vector3.new(0, 4, 0))
+        or Vector3.new(-349.7, -3.0, 18.3) -- 11 studs after on Z axis
+    tpTo(nextPos.X, nextPos.Y, nextPos.Z)
+end
+
+-- ── Two-Stage TP ────────────────────────────
+local function twoStageTP(midX, midY, midZ, finalPos, isRight)
+    local char = player.Character
+    if not char then return end
+    local rootPart = char:FindFirstChild("HumanoidRootPart")
+    if not rootPart then return end
+
+    -- Stage 1
+    rootPart.CFrame = CFrame.new(midX, midY, midZ)
+
+    task.wait(0.3)
+
+    char = player.Character
+    if not char then return end
+    rootPart = char:FindFirstChild("HumanoidRootPart")
+    if not rootPart then return end
+
+    -- Stage 2
+    rootPart.CFrame = CFrame.new(finalPos)
+
+    equipFlyingCarpet()
+
+    if isRight then
+        startAutoGrab(function()
+            doRightPostGrabSequence()
+        end)
+    else
+        startAutoGrab(function()
+            doLeftPostGrabSequence()
+        end)
+    end
+end
+
+-- ── Button Logic ────────────────────────────
+rightBaseBtn.MouseButton1Click:Connect(function()
+    rightBaseBox        = createBaseBox("RIGHT BASE",          -336.6, -5.1, 96.8, BrickColor.new("Bright blue"))
+    autoTPRightBox      = createBaseBox("AUTO TP RIGHT",       -348.4, -7.0, 90.7, BrickColor.new("Bright orange"))
+    nextTPAfterRightBox = createBaseBox("NEXT TP AFTER RIGHT", -348.3, -7.0, 76.5, BrickColor.new("Bright green"))
+end)
+
+leftBaseBtn.MouseButton1Click:Connect(function()
+    leftBaseBox        = createBaseBox("LEFT BASE",           -336.8, -5.0, 24.3,  BrickColor.new("Bright blue"))
+    autoTPLeftBox      = createBaseBox("AUTO TP LEFT",        -349.7, -7.0, 29.3,  BrickColor.new("Bright orange"))
+    nextTPAfterLeftBox = createBaseBox("NEXT TP AFTER LEFT",  -349.7, -7.0, 45.7,  BrickColor.new("Bright green"))
+end)
+
+tpLeftBtn.MouseButton1Click:Connect(function()
+    local finalPos
+    if leftBaseBox then
+        finalPos = leftBaseBox.Position + Vector3.new(0, 4, 0)
+    else
+        finalPos = Vector3.new(-336.8, -1.0, 24.3)
+    end
+    twoStageTP(-344.4, -7.0, 41.7, finalPos, false)
+end)
+
+tpRightBtn.MouseButton1Click:Connect(function()
+    local finalPos
+    if rightBaseBox then
+        finalPos = rightBaseBox.Position + Vector3.new(0, 4, 0)
+    else
+        finalPos = Vector3.new(-336.6, -1.1, 96.8)
+    end
+    twoStageTP(-345.2, -7.0, 77.3, finalPos, true)
+end)
